@@ -1,0 +1,65 @@
+type: custom:huiszicht-card
+title: Mijn woning
+subtitle: Energie, comfort en bediening
+rooms:
+  - name: Woonkamer
+    x: 18
+    y: 22
+    w: 30
+    h: 29
+    icon: 🛋️
+  - name: Keuken
+    x: 50
+    y: 22
+    w: 31
+    h: 29
+    icon: 🍳
+  - name: Slaapkamer
+    x: 18
+    y: 54
+    w: 30
+    h: 28
+    icon: 🛏️
+  - name: Badkamer
+    x: 50
+    y: 54
+    w: 31
+    h: 28
+    icon: 🚿
+energy:
+  power: sensor.home_power
+  solar: sensor.solar_power
+  battery: sensor.battery_power
+  indoor_temperature: sensor.living_room_temperature
+entities:
+  - entity: light.living_room
+    name: Woonkamerlamp
+    room: Woonkamer
+    icon: 💡
+  - entity: switch.coffee_machine
+    name: Koffiemachine
+    room: Keuken
+    icon: ☕
+  - entity: climate.living_room
+    name: Verwarming
+    room: Woonkamer
+    icon: 🌡️
+  - entity: switch.garden_lights
+    name: Tuinverlichting
+    room: Tuin
+    icon: 🌳
+cameras:
+  - entity: camera.front_door
+    name: Voordeur
+  - entity: camera.garden
+    name: Tuin
+server:
+  entity: binary_sensor.server_online
+  name: Thuisserver
+links:
+  - name: Serverbeheer
+    url: https://server.example.local
+    icon: 🖥️
+  - name: Media
+    url: http://media.example.local:8096
+    icon: ▶️
