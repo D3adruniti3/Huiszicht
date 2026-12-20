@@ -1,0 +1,26 @@
+# Configuratie in het Nederlands
+
+Huiszicht is bewust een frontendkaart en geen Home Assistant-integratie. Het gebruikt entiteiten die al in Home Assistant bestaan. Daardoor blijven authenticatie, rechten en apparaatconfiguratie bij Home Assistant.
+
+## Energiebronnen
+
+Koppel sensoren die een numerieke toestand rapporteren:
+
+- `energy.power`: actueel netvermogen in watt.
+- `energy.solar`: actueel zonnepaneelvermogen in watt.
+- `energy.battery`: actueel batterijvermogen in watt. Positief of negatief wordt ongewijzigd getoond; de betekenis hangt af van je eigen sensor.
+- `energy.indoor_temperature`: binnentemperatuur in graden Celsius.
+
+Een ontbrekende of niet-numerieke sensor wordt als `—` weergegeven. De kaart rekent geen energie- of kostenhistoriek uit.
+
+## Ruimtes
+
+De plattegrond gebruikt een SVG-viewBox van 100 bij 100. `x`, `y`, `w` en `h` bepalen de positie en grootte van elke ruimte. De waarden zijn percentages/abstracte coördinaten, geen bouwkundige maten. Gebruik `name` om apparaten aan een ruimte te koppelen.
+
+## Apparaten
+
+`light`, `switch`, `input_boolean` en `fan` zijn bedienbaar. Andere domeinen zijn alleen informatief. De kaart toont de status die Home Assistant rapporteert; ze verifieert geen fysieke werking.
+
+## Privacy en delen op GitHub
+
+Gebruik in publieke voorbeelden uitsluitend fictieve entiteitsnamen en `.example`-adressen. Deel nooit Home Assistant-tokens, interne hostnamen, publieke IP-adressen, camerabeelden, persoonlijke agenda's of echte adressen.
