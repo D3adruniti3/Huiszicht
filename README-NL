@@ -1,0 +1,33 @@
+# Huiszicht
+
+Een zelfstandige, open-source Home Assistant-dashboardkaart voor je woning. Huiszicht brengt ruimtes, energie, apparaten, camera's en serverkoppelingen samen in één responsieve Lovelace-kaart.
+
+Huiszicht is een onafhankelijk project. Het is niet verbonden aan of onderschreven door andere woningdashboardprojecten en gebruikt geen broncode of afbeeldingen daarvan.
+
+## Wat zit erin?
+
+- Schematische woningplattegrond met zelf instelbare ruimtes.
+- Live waarden voor netvermogen, zonne-opbrengst, batterijvermogen en binnentemperatuur.
+- Apparatenlijst met bediening voor lampen, schakelaars, helpers en ventilatoren.
+- Camera-tegels op basis van Home Assistant-camera-entiteiten.
+- Optionele status van een server en snelkoppelingen naar lokale webdiensten.
+- Geschikt voor mobiel, tablet en desktop.
+- Geen cloudaccount, externe bibliotheken, analytics of telemetrie.
+
+## Installatie
+
+1. Kopieer `huiszicht-card.js` naar `/config/www/huiszicht-card.js`.
+2. Ga in Home Assistant naar **Instellingen → Dashboards → Bronnen**.
+3. Voeg `/local/huiszicht-card.js` toe als JavaScript-module.
+4. Voeg een handmatige kaart toe en kopieer `examples/dashboard.yaml`.
+5. Vervang de voorbeeld-entiteiten door je eigen entiteiten.
+
+Meer uitleg staat in [README.md](README.md) en [docs/CONFIGURATION-NL.md](docs/CONFIGURATION-NL.md).
+
+## Veiligheid en privacy
+
+Huiszicht bewaart geen Home Assistant-token, stuurt geen gegevens naar externe servers en neemt geen camerabeelden op. Home Assistant blijft verantwoordelijk voor authenticatie en rechten. Gebruik in openbare configuratievoorbeelden nooit echte adressen, hostnamen, tokens of cameragegevens.
+
+## Licentie
+
+MIT — zie [LICENSE](LICENSE).
