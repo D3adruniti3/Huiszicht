@@ -1,0 +1,8 @@
+# Release validation — 1.0.0
+
+- JavaScript syntax checked with `node --check`.
+- Root distribution file and `src/` source copy compared byte-for-byte.
+- Example dashboard YAML reviewed for valid Lovelace structure.
+- No runtime dependencies or build tooling required.
+
+This release has not yet been exercised in a live Home Assistant instance or across a browser/device test matrix. Please report compatibility findings with the Home Assistant version and browser details.
