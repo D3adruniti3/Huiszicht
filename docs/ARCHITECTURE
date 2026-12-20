@@ -1,0 +1,13 @@
+# Architecture
+
+Huiszicht is a single custom Lovelace card implemented as a browser custom element. Home Assistant injects the authenticated `hass` object into the card. The card reads `hass.states` and invokes Home Assistant services through `hass.callService`.
+
+There is no backend, database, external API, account system, token storage, analytics or telemetry. The card does not install integrations, create entities, alter automations or change Home Assistant configuration. It is a presentation and control surface over entities that the administrator explicitly selects.
+
+## Trust boundaries
+
+- Home Assistant remains responsible for authentication and entity permissions.
+- Service calls are limited to `turn_on` and `turn_off` for light, switch, input_boolean and fan domains.
+- Server links are limited to HTTP(S) URLs and open in a separate tab.
+- Camera previews use the configured Home Assistant entity picture; video is not recorded or uploaded by Huiszicht.
+- YAML configuration is administrator-authored and should be treated as trusted input.
