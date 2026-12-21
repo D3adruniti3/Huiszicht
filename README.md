@@ -1,80 +1,76 @@
-# Huiszicht
+# Huiszicht 1.1.0
 
-**An independent, open-source Home Assistant home dashboard card.** Huiszicht brings home status, energy, devices, cameras and server shortcuts together in one responsive Lovelace card. It runs in your Home Assistant frontend and uses your existing authenticated connection.
+Open-source custom Lovelace card for Home Assistant. Includes an isometric 3D-style house overview, a graphical card editor, device controls, energy metrics, server status and quick links.
 
-> Huiszicht is an independent project. It is not affiliated with, endorsed by, or derived from the source code of other home-dashboard projects.
+- MIT licensed
+- No cloud, tracking, external APIs or external JavaScript dependencies
+- Responsive for desktop, tablet and phone
 
-## Features
+> The house is an editable isometric schematic (2.5D), not a photogrammetric or fully navigable 3D model of your property.
 
-- Responsive layout for phones, tablets and desktop dashboards.
-- Schematic, configurable room map (original SVG/CSS rendering; no external 3D assets).
-- Live energy tiles: grid power, solar power, battery power and indoor temperature.
-- Device list with direct controls for `light`, `switch`, `input_boolean` and `fan` entities.
-- Camera preview tiles using Home Assistant camera entities.
-- Optional server status and links to local services.
-- No cloud account, analytics, external JavaScript libraries or remote API.
-- All values and actions come from your own Home Assistant instance.
+## Install manually
 
-## Requirements
+1. Copy `huiszicht-card.js` to `/config/www/huiszicht-card.js`.
+2. Home Assistant → Settings → Dashboards → Resources.
+3. Add `/local/huiszicht-card.js` as **JavaScript Module**.
+4. Refresh the browser.
+5. Add a card and select **Huiszicht**, or use:
 
-- Home Assistant with Lovelace dashboards.
-- A modern browser supported by Home Assistant.
-- Existing entities for the functions you want to display. Huiszicht does not install device integrations or create sensors.
+```yaml
+type: custom:huiszicht-card
+title: Mijn woning
+subtitle: Energie, comfort en bediening
+rooms:
+  - {name: Woonkamer, x: 0, y: 0, w: 1, h: 1, color: "#557c9e"}
+  - {name: Keuken, x: 1, y: 0, w: 1, h: 1, color: "#668d83"}
+  - {name: Slaapkamer, x: 0, y: 1, w: 1, h: 1, color: "#8877a6"}
+  - {name: Badkamer, x: 1, y: 1, w: 1, h: 1, color: "#4c8d9b"}
+  - {name: Garage, x: 0, y: 2, w: 2, h: 1, color: "#777f8d"}
+devices:
+  - {name: Woonkamerlamp, entity: light.woonkamer, room: Woonkamer, icon: "💡"}
+energy:
+  power: sensor.garage_p1_meter_vermogen
+  battery: sensor.gecombineerd_batterijvermogen
+server:
+  entity: binary_sensor.diensten_omv_server
+  name: OMV-server
+  url: http://10.13.13.3
+links:
+  - {name: OMV-beheer, url: "http://10.13.13.3", icon: "🖥️"}
+  - {name: Jellyfin, url: "http://10.13.13.3:8096", icon: "▶️"}
+  - {name: Immich, url: "http://10.13.13.3:2283", icon: "📷"}
+```
 
-## Installation (manual)
+## Graphical editor
 
-1. Copy `huiszicht-card.js` (repository root) to `/config/www/huiszicht-card.js`.
-2. In Home Assistant, open **Settings → Dashboards → Resources**.
-3. Add `/local/huiszicht-card.js` as a **JavaScript module** resource.
-4. Add a **Manual** card to a dashboard and paste the YAML from `examples/dashboard.yaml`.
-5. Replace example entity IDs with entities from your own Home Assistant.
+Open the card's visual editor to add/remove rooms and devices, edit labels, entity IDs, room assignment, icons, room position and dimensions, energy sensors, server status and quick links. These are card settings only; the editor does not create HA entities or automations.
 
-After changing the JavaScript file, refresh the browser cache (on iPad, close and reopen the dashboard or clear the site cache if needed).
+## Controls
 
-## Configuration
+| Domain | Action |
+|---|---|
+| `light`, `switch`, `input_boolean`, `fan`, `humidifier`, `siren` | Toggle |
+| `cover` | Open/close |
+| `lock` | Lock/unlock |
+| Other | Open more-info |
 
-| Key | Required | Description |
-|---|---:|---|
-| `title` | No | Dashboard title. |
-| `subtitle` | No | Short description under the title. |
-| `rooms` | No | Room rectangles in the schematic plan. Coordinates use a 0–100 viewBox. |
-| `entities` | No | Devices to show. `entity` is required; `name`, `room`, and `icon` are optional. |
-| `energy` | No | Entity IDs for `power`, `solar`, `battery`, and `indoor_temperature`. |
-| `cameras` | No | Camera entities and optional display names. |
-| `server` | No | Optional server `entity` for online status and a display `name`. |
-| `links` | No | Optional local service links with `name`, `url`, and optional `icon`. |
+Device actions send Home Assistant service calls immediately. Configure only devices you intend to control from the dashboard.
 
-### Device controls
+## Room layout
 
-Huiszicht sends `turn_on` / `turn_off` only for `light`, `switch`, `input_boolean` and `fan` entities. Other entity domains are displayed as read-only rows. Climate controls, scripts, locks, covers and alarm panels are intentionally not operated by this first release.
+`x` = column, `y` = row, `w` = width, `h` = depth. Use non-negative row/column values.
 
-### Camera privacy
+## Limitations
 
-Camera images are loaded from the entity's Home Assistant `entity_picture` URL. The card does not record, upload, proxy or store camera footage. Camera access remains subject to Home Assistant permissions and the camera integration.
-
-### Server links
-
-Links are ordinary browser links. Only add trusted URLs on your own network. Huiszicht does not embed credentials or bypass authentication. Avoid publishing private IP addresses, hostnames, tokens, camera URLs or entity names in public examples.
+- Isometric 2.5D schematic, not a fully navigable 3D engine.
+- Device markers are schematic and currently arranged automatically within the selected room.
+- Entities are entered manually; there is no automatic entity discovery.
+- Not yet validated against every HA frontend version or custom theme.
 
 ## Development
 
-The card is dependency-free JavaScript. No build step is required. The root `huiszicht-card.js` is the distributable file; `src/huiszicht-card.js` is the source copy. Keep both in sync when contributing, copy the root file to `/config/www/`, then refresh the dashboard.
-
-Before submitting a pull request:
-
-- Test on a current Home Assistant desktop browser and a mobile/tablet browser.
-- Confirm missing/unavailable entities render as `—` or `unavailable` without breaking the card.
-- Confirm controls call only the expected Home Assistant service.
-- Never include access tokens, private URLs, personal addresses or camera snapshots in issues.
-
-## Roadmap
-
-- Visual room editor and drag/drop device placement.
-- Native climate, cover and media-player controls with explicit per-domain opt-in.
-- Energy history charts and configurable units.
-- HACS distribution and automated browser tests.
-- Optional Home Assistant translations (Dutch and English).
+Single JavaScript module; Home Assistant supplies Lit. No build step.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See `LICENSE`.

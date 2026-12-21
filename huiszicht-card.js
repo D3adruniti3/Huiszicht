@@ -1,176 +1,48 @@
-/* Huiszicht — an independent, open-source Home Assistant dashboard card.
- * Copyright (c) 2026 Huiszicht contributors. MIT licensed.
- */
-const CARD_VERSION = '1.0.0';
-
-const DEFAULTS = {
-  title: 'Mijn woning',
-  subtitle: 'Alles in en rond je huis',
-  rooms: [
-    { name: 'Woonkamer', x: 18, y: 22, w: 30, h: 29, icon: '🛋️' },
-    { name: 'Keuken', x: 50, y: 22, w: 31, h: 29, icon: '🍳' },
-    { name: 'Slaapkamer', x: 18, y: 54, w: 30, h: 28, icon: '🛏️' },
-    { name: 'Badkamer', x: 50, y: 54, w: 31, h: 28, icon: '🚿' },
-  ],
-};
-
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num = (v) => Number.isFinite(Number(v)) ? Number(v) : null;
-const fmt = (v, digits = 0) => v === null ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(v);
-const domainOf = (id = '') => id.split('.')[0];
-const safeHttpUrl = (value) => { try { const u = new URL(value, window.location.origin); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
-
-class HuiszichtCard extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: 'open' });
-    this._config = null;
-    this._hass = null;
-    this._busy = new Set();
-    this._onClick = this._onClick.bind(this);
-  }
-
-  setConfig(config) {
-    if (!config) throw new Error('Huiszicht: configuratie ontbreekt.');
-    this._config = { ...DEFAULTS, ...config };
-    this._render();
-  }
-
-  set hass(hass) {
-    this._hass = hass;
-    this._render();
-  }
-
-  getCardSize() { return 8; }
-  getGridOptions() { return { columns: 12, min_columns: 6, rows: 8, min_rows: 5 }; }
-
-  static getConfigElement() { return document.createElement('huiszicht-card-editor'); }
-  static getStubConfig() { return { title: 'Mijn woning', subtitle: 'Alles in en rond je huis', rooms: DEFAULTS.rooms, entities: [], energy: {}, cameras: [], links: [] }; }
-
-  _state(entity) { return entity && this._hass?.states?.[entity] ? this._hass.states[entity] : null; }
-  _value(entity) { return this._state(entity)?.state ?? 'unknown'; }
-  _attr(entity, attr) { return this._state(entity)?.attributes?.[attr]; }
-  _friendly(entity, fallback) { return this._attr(entity, 'friendly_name') || fallback || entity; }
-
-  _render() {
-    if (!this.shadowRoot || !this._config) return;
-    const c = this._config;
-    const energy = c.energy || {};
-    const power = num(this._value(energy.power));
-    const solar = num(this._value(energy.solar));
-    const battery = num(this._value(energy.battery));
-    const inside = num(this._value(energy.indoor_temperature));
-    const online = c.server?.entity ? this._value(c.server.entity) === 'on' : null;
-    const devices = Array.isArray(c.entities) ? c.entities : [];
-    const cameras = Array.isArray(c.cameras) ? c.cameras : [];
-    const links = Array.isArray(c.links) ? c.links : [];
-    const rooms = Array.isArray(c.rooms) && c.rooms.length ? c.rooms : DEFAULTS.rooms;
-
-    const roomSvg = rooms.map((r, i) => {
-      const x = Number(r.x ?? 10), y = Number(r.y ?? 10), w = Number(r.w ?? 30), h = Number(r.h ?? 25);
-      const active = devices.some(d => d.room === r.name && ['on','heat','cool'].includes(this._value(d.entity)));
-      return `<g class="room" data-room="${esc(r.name)}" tabindex="0" role="group" aria-label="${esc(r.name)}">
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" class="room-shape ${active ? 'room-active' : ''}" />
-        <text x="${x+w/2}" y="${y+h/2-1}" class="room-icon">${esc(r.icon || '⌂')}</text>
-        <text x="${x+w/2}" y="${y+h/2+5}" class="room-label">${esc(r.name)}</text>
-      </g>`;
-    }).join('');
-
-    const deviceMarkup = devices.map((d, i) => {
-      const s = this._state(d.entity);
-      const state = s?.state ?? 'unavailable';
-      const isOn = ['on','heat','cool','auto','heat_cool'].includes(state);
-      const domain = domainOf(d.entity);
-      const canToggle = ['light','switch','input_boolean','fan'].includes(domain);
-      const icon = d.icon || (domain === 'light' ? '💡' : domain === 'climate' ? '🌡️' : domain === 'switch' ? '🔌' : '⌂');
-      return `<button class="device-row ${isOn ? 'is-on' : ''}" data-action="device" data-entity="${esc(d.entity)}" ${canToggle ? '' : 'data-passive="true"'} aria-label="${esc(d.name || this._friendly(d.entity))}: ${esc(state)}">
-        <span class="device-icon">${esc(icon)}</span><span class="device-copy"><b>${esc(d.name || this._friendly(d.entity))}</b><small>${esc(d.room || domain)} · ${esc(state)}</small></span>
-        <span class="state-dot ${isOn ? 'dot-on' : ''}"></span>
-      </button>`;
-    }).join('') || '<p class="muted">Voeg apparaten toe via de configuratie van deze kaart.</p>';
-
-    const cameraMarkup = cameras.map(cam => {
-      const st = this._state(cam.entity);
-      const image = st?.attributes?.entity_picture;
-      return `<button class="camera" data-action="camera" data-entity="${esc(cam.entity)}">
-        ${image ? `<img loading="lazy" src="${esc(image)}" alt="${esc(cam.name || this._friendly(cam.entity))}">` : '<span class="camera-placeholder">📷</span>'}
-        <span>${esc(cam.name || this._friendly(cam.entity))}</span>
-      </button>`;
-    }).join('') || '<p class="muted">Nog geen camera’s ingesteld.</p>';
-
-    const linkMarkup = links.map(link => { const url = safeHttpUrl(link.url); return url ? `<a class="quick-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span>${esc(link.icon || '↗')}</span>${esc(link.name || link.url)}</a>` : ''; }).join('');
-    const serverMarkup = c.server ? `<section class="panel server-panel"><div class="section-heading"><div><p class="eyebrow">TECHNIEK</p><h2>${esc(c.server.name || 'Server')}</h2></div><span class="pill ${online ? 'good' : online === false ? 'bad' : ''}">${online === null ? 'Geen statusbron' : online ? 'Online' : 'Offline'}</span></div>${linkMarkup}</section>` : '';
-
-    this.shadowRoot.innerHTML = `
-      <style>${this._styles()}</style>
-      <main class="shell">
-        <header class="hero"><div><p class="eyebrow">HUISZICHT · HOME ASSISTANT</p><h1>${esc(c.title)}</h1><p class="subtitle">${esc(c.subtitle)}</p></div><div class="live"><i></i> Live verbonden</div></header>
-        <section class="metrics">
-          <article class="metric"><span class="metric-icon">⚡</span><small>Netvermogen</small><strong>${fmt(power, 0)} <em>W</em></strong></article>
-          <article class="metric"><span class="metric-icon">☀️</span><small>Zonne-opbrengst</small><strong>${fmt(solar, 0)} <em>W</em></strong></article>
-          <article class="metric"><span class="metric-icon">🔋</span><small>Batterij</small><strong>${fmt(battery, 0)} <em>W</em></strong></article>
-          <article class="metric"><span class="metric-icon">🌡️</span><small>Binnentemperatuur</small><strong>${fmt(inside, 1)} <em>°C</em></strong></article>
-        </section>
-        <div class="main-grid">
-          <section class="panel home-panel"><div class="section-heading"><div><p class="eyebrow">OVERZICHT</p><h2>Mijn huis</h2></div><span class="hint">Tik op een apparaat om te bedienen</span></div>
-            <div class="house-wrap"><svg viewBox="0 0 100 100" role="img" aria-label="Schematische plattegrond van de woning"><path class="house-outline" d="M10 18 L50 4 L90 18 L90 88 L10 88 Z"/>${roomSvg}</svg></div>
-          </section>
-          <section class="panel devices-panel"><div class="section-heading"><div><p class="eyebrow">BEDIENING</p><h2>Apparaten</h2></div><span class="count">${devices.length}</span></div><div class="device-list">${deviceMarkup}</div></section>
-        </div>
-        <section class="panel camera-panel"><div class="section-heading"><div><p class="eyebrow">BEVEILIGING</p><h2>Camera’s</h2></div></div><div class="camera-grid">${cameraMarkup}</div></section>
-        ${serverMarkup}
-        <footer>Huiszicht ${CARD_VERSION} · Open source · Gegevens blijven in je eigen Home Assistant</footer>
-      </main>`;
-    this.shadowRoot.removeEventListener('click', this._onClick);
-    this.shadowRoot.addEventListener('click', this._onClick);
-  }
-
-  async _onClick(event) {
-    const button = event.target.closest('[data-action]');
-    if (!button || !this._hass) return;
-    const entity = button.dataset.entity;
-    const action = button.dataset.action;
-    if (!entity) return;
-    if (action === 'camera') {
-      const state = this._state(entity);
-      const picture = state?.attributes?.entity_picture;
-      if (picture) window.open(this._hass.hassUrl(picture), '_blank', 'noopener');
-      else this._hass.callService('camera', 'play_stream', { entity_id: entity });
-      return;
-    }
-    if (action !== 'device' || button.dataset.passive === 'true' || this._busy.has(entity)) return;
-    const domain = domainOf(entity);
-    const state = this._value(entity);
-    const service = ['on','heat','cool','auto','heat_cool'].includes(state) ? 'turn_off' : 'turn_on';
-    const serviceDomain = domain === 'input_boolean' ? 'input_boolean' : domain;
-    if (!['light','switch','input_boolean','fan'].includes(serviceDomain)) return;
-    this._busy.add(entity);
-    button.disabled = true;
-    try { await this._hass.callService(serviceDomain, service, { entity_id: entity }); }
-    finally { this._busy.delete(entity); button.disabled = false; }
-  }
-
-  _styles() { return `
-    :host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,Roboto,Arial,sans-serif)}
-    *{box-sizing:border-box}.shell{--hz-accent:var(--accent-color,#79a9a0);--hz-panel:var(--ha-card-background,var(--card-background-color,#20272b));--hz-muted:var(--secondary-text-color,#9ba8aa);padding:clamp(12px,2vw,24px);border-radius:24px;background:var(--primary-background-color,#111719);display:grid;gap:16px}
-    .hero,.section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.hero h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.04em;margin:3px 0}.subtitle,.muted,.hint{color:var(--hz-muted);font-size:13px;margin:0}.eyebrow{font-size:10px;letter-spacing:.16em;font-weight:800;color:var(--hz-accent);margin:0 0 5px}.live,.pill,.count{font-size:11px;border:1px solid var(--divider-color,#394448);border-radius:30px;padding:7px 10px;color:var(--hz-muted);white-space:nowrap}.live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#65bd8c;margin-right:6px;box-shadow:0 0 10px #65bd8c}
-    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric,.panel{background:var(--hz-panel);border:1px solid var(--divider-color,#303b3e);border-radius:18px;padding:16px;min-width:0}.metric{display:grid;gap:7px}.metric-icon{font-size:19px}.metric small{font-size:11px;color:var(--hz-muted)}.metric strong{font-size:clamp(19px,2.4vw,26px);font-weight:750;letter-spacing:-.04em}.metric em{font-size:12px;color:var(--hz-muted);font-style:normal;font-weight:500}.main-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);gap:16px}.panel h2{font-size:18px;margin:0;letter-spacing:-.025em}.house-wrap{max-width:620px;margin:10px auto 0}.house-wrap svg{width:100%;height:auto;display:block}.house-outline{fill:rgba(121,169,160,.035);stroke:var(--hz-accent);stroke-width:1.2;stroke-linejoin:round}.room-shape{fill:var(--secondary-background-color,rgba(255,255,255,.035));stroke:var(--divider-color,#59676a);stroke-width:.7;transition:fill .2s}.room-active{fill:rgba(121,169,160,.2);stroke:var(--hz-accent)}.room-icon{font-size:5px;text-anchor:middle;dominant-baseline:middle}.room-label{font-size:3.2px;text-anchor:middle;fill:var(--primary-text-color);font-weight:650}.device-list{display:grid;gap:5px;margin-top:12px;max-height:430px;overflow:auto}.device-row{border:0;background:transparent;color:inherit;display:flex;align-items:center;gap:10px;text-align:left;padding:9px 7px;border-radius:12px;width:100%;cursor:pointer}.device-row:hover{background:var(--secondary-background-color,rgba(255,255,255,.05))}.device-row:disabled{opacity:.55}.device-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:var(--secondary-background-color,rgba(255,255,255,.06));font-size:17px}.device-copy{display:grid;gap:3px;flex:1;min-width:0}.device-copy b{font-size:13px;font-weight:650}.device-copy small{font-size:10px;color:var(--hz-muted)}.state-dot{width:8px;height:8px;border-radius:50%;background:var(--disabled-text-color,#667174)}.dot-on{background:#75c99a;box-shadow:0 0 8px #75c99a}.camera-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:12px}.camera{overflow:hidden;padding:0;border:1px solid var(--divider-color,#394448);border-radius:13px;background:var(--secondary-background-color,rgba(255,255,255,.04));color:inherit;text-align:left;cursor:pointer}.camera img,.camera-placeholder{width:100%;height:100px;object-fit:cover;display:grid;place-items:center;background:var(--secondary-background-color);font-size:26px}.camera span:last-child{display:block;padding:9px;font-size:12px}.server-panel .section-heading{margin-bottom:12px}.pill.good{color:#75c99a;border-color:#397653}.pill.bad{color:#e58b83;border-color:#80443e}.quick-link{display:inline-flex;align-items:center;gap:8px;margin:0 8px 6px 0;padding:9px 12px;border:1px solid var(--divider-color,#394448);border-radius:12px;color:var(--primary-text-color);text-decoration:none;font-size:12px}.quick-link:hover{border-color:var(--hz-accent)}footer{text-align:center;color:var(--hz-muted);font-size:10px;padding:3px}
-    @media(max-width:720px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.main-grid{grid-template-columns:1fr}.hint{display:none}.shell{border-radius:16px;padding:10px}.panel{padding:13px}.hero{align-items:flex-start}.live{font-size:0}.live i{margin:0}}
-  `; }
+import { LitElement, html, css } from "lit";
+const VERSION="1.1.0";
+const ROOMS=[{name:"Woonkamer",x:0,y:0,w:1,h:1,color:"#557c9e"},{name:"Keuken",x:1,y:0,w:1,h:1,color:"#668d83"},{name:"Slaapkamer",x:0,y:1,w:1,h:1,color:"#8877a6"},{name:"Badkamer",x:1,y:1,w:1,h:1,color:"#4c8d9b"},{name:"Garage",x:0,y:2,w:2,h:1,color:"#777f8d"}];
+const DEFAULT={title:"Huiszicht",subtitle:"Mijn slimme woning",rooms:ROOMS,devices:[],energy:{},server:{},links:[],show_energy:true,show_server:true};
+class HuiszichtCard extends LitElement {
+ static properties={hass:{},_config:{state:true}};
+ static styles=css`
+ :host{display:block;color:var(--primary-text-color)}ha-card{overflow:hidden}.wrap{padding:16px}.head{display:flex;justify-content:space-between;gap:12px}h2{font-size:1.25rem;margin:0}.sub,.muted{color:var(--secondary-text-color);font-size:.82rem;margin-top:4px}.version{font-size:.7rem;color:var(--secondary-text-color);background:var(--secondary-background-color);padding:5px 8px;border-radius:20px;white-space:nowrap}.house{width:100%;max-height:510px;display:block;margin:10px auto}.room{cursor:pointer}.room polygon{stroke:rgba(255,255,255,.55);stroke-width:2}.room text{fill:white;text-anchor:middle;font-size:13px;font-weight:650;pointer-events:none}.marker{cursor:pointer}.marker circle{stroke:white;stroke-width:2}.marker text{fill:white;text-anchor:middle;dominant-baseline:middle;font-size:11px;pointer-events:none}.heading{font-weight:650;font-size:.92rem;margin:15px 0 8px}.devices,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.device,.metric,.server{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:10px}.device{display:flex;align-items:center;gap:9px;cursor:pointer}.glyph{font-size:19px}.dname{font-size:.83rem;font-weight:600}.state,.mlabel{font-size:.72rem;color:var(--secondary-text-color);margin-top:3px}.mvalue{font-size:1.05rem;font-weight:700;margin-top:4px}.server{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.84rem}.led{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--success-color,#43a047);margin-right:7px}.off{background:var(--error-color,#db4437)}.links{display:flex;gap:8px;flex-wrap:wrap}a{color:var(--primary-color);text-decoration:none;border:1px solid var(--divider-color);border-radius:9px;padding:8px 10px;font-size:.82rem}.empty{color:var(--secondary-text-color);font-size:.82rem}`;
+ setConfig(c){this._config={...DEFAULT,...c};}
+ getCardSize(){return 7}
+ state(id){return id&&this.hass?.states?.[id]}
+ active(s){return !!s&&!["off","closed","unavailable","unknown","idle"].includes(s.state)}
+ value(id){const s=this.state(id);if(!s)return "—";const n=Number(s.state);return Number.isFinite(n)?`${n.toLocaleString(undefined,{maximumFractionDigits:1})}${s.attributes.unit_of_measurement||""}`:s.state}
+ service(d){const s=this.state(d.entity);if(!s)return;const domain=d.entity.split(".")[0],on=this.active(s);if(["light","switch","input_boolean","fan","humidifier","siren"].includes(domain))this.hass.callService(domain,on?"turn_off":"turn_on",{entity_id:d.entity});else if(domain==="cover")this.hass.callService(domain,s.state==="open"?"close_cover":"open_cover",{entity_id:d.entity});else if(domain==="lock")this.hass.callService(domain,s.state==="locked"?"unlock":"lock",{entity_id:d.entity});else this.more(d.entity)}
+ more(entityId){this.dispatchEvent(new CustomEvent("hass-more-info",{bubbles:true,composed:true,detail:{entityId}}))}
+ geo(r,i){const x=150+Number(r.x??i%2)*250,y=95+Number(r.y??Math.floor(i/2))*125,w=195*Number(r.w||1),dx=38,dy=-23,wall=25;return {x,y,w,dx,dy,wall,cx:x+w/2+dx/2,cy:y+wall+40,front:`${x},${y} ${x+w},${y} ${x+w},${y+wall} ${x},${y+wall}`,side:`${x+w},${y} ${x+w+dx},${y+dy} ${x+w+dx},${y+dy+wall} ${x+w},${y+wall}`,floor:`${x},${y} ${x+w},${y} ${x+w+dx},${y+dy} ${x+dx},${y+dy}`}}
+ house(){const rooms=this._config.rooms?.length?this._config.rooms:ROOMS;return html`<svg class="house" viewBox="90 35 650 500" role="img" aria-label="Isometrische 3D-woning">${rooms.map((r,i)=>{const g=this.geo(r,i),c=r.color||"#607d91";return html`<g class="room" @click=${()=>{const d=this._config.devices.find(x=>x.room===r.name);if(d)this.more(d.entity)}}><polygon points=${g.side} fill="#354657"/><polygon points=${g.front} fill=${this.shade(c,.68)}/><polygon points=${g.floor} fill=${c}/><text x=${g.cx} y=${g.cy}>${r.name}</text></g>`})}${this._config.devices.map((d,i)=>{const ri=Math.max(0,rooms.findIndex(r=>r.name===d.room)),g=this.geo(rooms[ri]||ROOMS[0],ri),s=this.state(d.entity),x=g.x+25+(i%3)*48,y=g.y+g.wall+19+Math.floor(i/3)*22;return html`<g class="marker" @click=${()=>this.service(d)}><circle cx=${x} cy=${y} r="12" fill=${this.active(s)?"#e2a83b":"#455565"}/><text x=${x} y=${y+1}>${d.icon||"•"}</text></g>`})}</svg>`}
+ shade(hex,f){const n=parseInt(String(hex).replace("#",""),16);if(!Number.isFinite(n))return hex;return `rgb(${Math.round((n>>16&255)*f)},${Math.round((n>>8&255)*f)},${Math.round((n&255)*f)})`}
+ render(){if(!this.hass||!this._config)return html``;const c=this._config,s=this.state(c.server?.entity),e=c.energy||{};return html`<ha-card><div class="wrap"><div class="head"><div><h2>${c.title}</h2><div class="sub">${c.subtitle||""}</div></div><div class="version">HUISZICHT ${VERSION}</div></div>${this.house()}${c.devices?.length?html`<div class="heading">Apparaten</div><div class="devices">${c.devices.map(d=>{const st=this.state(d.entity);return html`<div class="device" @click=${()=>this.service(d)}><span class="glyph">${d.icon||"⌂"}</span><div><div class="dname">${d.name||d.entity}</div><div class="state">${st?.state||"Niet beschikbaar"}</div></div></div>`})}</div>`:html`<div class="empty">Voeg apparaten toe via de grafische kaarteditor.</div>`}${c.show_energy!==false&&(e.power||e.solar||e.battery)?html`<div class="heading">Energie</div><div class="metrics">${e.power?this.metric("Netvermogen",e.power):""}${e.solar?this.metric("Zonnepanelen",e.solar):""}${e.battery?this.metric("Batterij",e.battery):""}</div>`:""}${c.show_server!==false&&c.server?.entity?html`<div class="heading">Server</div><div class="server"><span><i class=${`led ${this.active(s)?"":"off"}`}></i>${c.server.name||"Server"} · ${s?.state||"onbekend"}</span>${c.server.url?html`<a href=${c.server.url} target="_blank" rel="noopener">Beheer ↗</a>`:""}</div>`:""}${c.links?.length?html`<div class="heading">Snelle links</div><div class="links">${c.links.map(l=>html`<a href=${l.url} target="_blank" rel="noopener">${l.icon||"↗"} ${l.name}</a>`)}</div>`:""}</div></ha-card>`}
+ metric(label,id){return html`<div class="metric"><div class="mlabel">${label}</div><div class="mvalue">${this.value(id)}</div></div>`}
+ static getConfigElement(){return document.createElement("huiszicht-card-editor")}
+ static getStubConfig(){return {...DEFAULT,rooms:ROOMS.map(r=>({...r}))}}
 }
-
-class HuiszichtCardEditor extends HTMLElement {
-  setConfig(config) { this._config = config; this.render(); }
-  set hass(hass) { this._hass = hass; this.render(); }
-  render() {
-    if (!this._config || !this._hass || this._done) return;
-    this._done = true;
-    this.innerHTML = `<div style="padding:12px;border:1px solid var(--divider-color);border-radius:12px">Huiszicht wordt geconfigureerd via YAML. Voeg <code>entities</code>, <code>energy</code>, <code>cameras</code> en eventueel <code>server</code> toe. Zie de README voor voorbeelden.</div>`;
-  }
+class HuiszichtEditor extends LitElement{
+ static properties={_config:{state:true}};
+ static styles=css`:host{display:block}.editor{display:grid;gap:12px}.group{border:1px solid var(--divider-color);border-radius:12px;padding:12px}h3{margin:0 0 10px;font-size:1rem}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}label{display:grid;gap:4px;font-size:.77rem;color:var(--secondary-text-color)}input,select{box-sizing:border-box;width:100%;min-width:0;padding:9px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}.item{padding:9px 0;border-bottom:1px solid var(--divider-color)}button{padding:8px 11px;border:0;border-radius:8px;background:var(--primary-color);color:white;cursor:pointer;margin:5px 5px 0 0}.del{background:var(--error-color)}.hint{font-size:.73rem;color:var(--secondary-text-color);line-height:1.4;margin-top:8px}@media(max-width:420px){.grid{grid-template-columns:1fr}}`;
+ setConfig(c){this._config={...DEFAULT,...c,rooms:[...(c.rooms||ROOMS)],devices:[...(c.devices||[])],links:[...(c.links||[])]}}
+ emit(){this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._config},bubbles:true,composed:true}))}
+ set(k,v){this._config={...this._config,[k]:v};this.emit()}
+ nested(g,k,v){this._config={...this._config,[g]:{...(this._config[g]||{}),[k]:v}};this.emit()}
+ field(label,val,fn,ph=""){return html`<label>${label}<input .value=${val??""} placeholder=${ph} @input=${e=>fn(e.target.value)}></label>`}
+ dev(i,k,v){this.set("devices",this._config.devices.map((d,n)=>n===i?{...d,[k]:v}:d))}
+ room(i,k,v){this.set("rooms",this._config.rooms.map((r,n)=>n===i?{...r,[k]:["x","y","w","h"].includes(k)?Number(v):v}:r))}
+ link(i,k,v){this.set("links",this._config.links.map((l,n)=>n===i?{...l,[k]:v}:l))}
+ render(){if(!this._config)return html``;const c=this._config;return html`<div class="editor">
+ <section class="group"><h3>Algemeen</h3><div class="grid">${this.field("Titel",c.title,v=>this.set("title",v))}${this.field("Ondertitel",c.subtitle,v=>this.set("subtitle",v))}</div></section>
+ <section class="group"><h3>Ruimtes in het 3D-huis</h3>${c.rooms.map((r,i)=>html`<div class="item"><b>${r.name}</b><button class="del" @click=${()=>this.set("rooms",c.rooms.filter((_,n)=>n!==i))}>Verwijder</button><div class="grid">${this.field("Naam",r.name,v=>this.room(i,"name",v))}${this.field("Kleur",r.color,v=>this.room(i,"color",v),"#557c9e")}${this.field("Kolom",r.x,v=>this.room(i,"x",v))}${this.field("Rij",r.y,v=>this.room(i,"y",v))}${this.field("Breedte",r.w,v=>this.room(i,"w",v))}${this.field("Diepte",r.h,v=>this.room(i,"h",v))}</div></div>`)}<button @click=${()=>this.set("rooms",[...c.rooms,{name:"Nieuwe ruimte",x:c.rooms.length%2,y:Math.floor(c.rooms.length/2),w:1,h:1,color:"#657f91"}])}>+ Ruimte toevoegen</button><div class="hint">Kolom en rij bepalen de positie. Breedte en diepte bepalen de afmetingen in de isometrische weergave.</div></section>
+ <section class="group"><h3>Apparaten</h3>${c.devices.map((d,i)=>html`<div class="item"><b>${d.name||"Nieuw apparaat"}</b><button class="del" @click=${()=>this.set("devices",c.devices.filter((_,n)=>n!==i))}>Verwijder</button><div class="grid">${this.field("Naam",d.name,v=>this.dev(i,"name",v))}${this.field("Entity ID",d.entity,v=>this.dev(i,"entity",v),"light.woonkamer")}<label>Ruimte<select .value=${d.room||""} @change=${e=>this.dev(i,"room",e.target.value)}>${c.rooms.map(r=>html`<option value=${r.name}>${r.name}</option>`)}</select></label>${this.field("Icoon",d.icon,v=>this.dev(i,"icon",v),"💡")}</div></div>`)}<button @click=${()=>this.set("devices",[...c.devices,{name:"Nieuw apparaat",entity:"",room:c.rooms[0]?.name||"",icon:"💡"}])}>+ Apparaat toevoegen</button><div class="hint">Vul de entity_id exact in zoals in Home Assistant. Klikbare bediening voor lampen, schakelaars, ventilatoren, covers en sloten. Andere entiteiten openen meer-info.</div></section>
+ <section class="group"><h3>Energie</h3><div class="grid">${this.field("Netvermogen",c.energy?.power,v=>this.nested("energy","power",v),"sensor....")}${this.field("Zonnepanelen",c.energy?.solar,v=>this.nested("energy","solar",v),"sensor....")}${this.field("Batterijvermogen",c.energy?.battery,v=>this.nested("energy","battery",v),"sensor....")}</div></section>
+ <section class="group"><h3>Server</h3><div class="grid">${this.field("Status-entiteit",c.server?.entity,v=>this.nested("server","entity",v),"binary_sensor....")}${this.field("Naam",c.server?.name,v=>this.nested("server","name",v),"UNISON")}${this.field("Beheer-URL",c.server?.url,v=>this.nested("server","url",v),"http://10.0.0.1")}</div></section>
+ <section class="group"><h3>Snelle links</h3>${c.links.map((l,i)=>html`<div class="item"><b>${l.name}</b><button class="del" @click=${()=>this.set("links",c.links.filter((_,n)=>n!==i))}>Verwijder</button><div class="grid">${this.field("Naam",l.name,v=>this.link(i,"name",v))}${this.field("URL",l.url,v=>this.link(i,"url",v))}${this.field("Icoon",l.icon,v=>this.link(i,"icon",v))}</div></div>`)}<button @click=${()=>this.set("links",[...c.links,{name:"Nieuwe link",url:"",icon:"↗"}])}>+ Link toevoegen</button></section>
+ <section class="group"><h3>Weergave</h3><label><input type="checkbox" .checked=${c.show_energy!==false} @change=${e=>this.set("show_energy",e.target.checked)}> Energie tonen</label><label><input type="checkbox" .checked=${c.show_server!==false} @change=${e=>this.set("show_server",e.target.checked)}> Server tonen</label></section>
+ </div>`}
 }
-
-if (!customElements.get('huiszicht-card')) customElements.define('huiszicht-card', HuiszichtCard);
-if (!customElements.get('huiszicht-card-editor')) customElements.define('huiszicht-card-editor', HuiszichtCardEditor);
-window.customCards = window.customCards || [];
-if (!window.customCards.some(card => card.type === 'huiszicht-card')) window.customCards.push({ type: 'huiszicht-card', name: 'Huiszicht', description: 'Een lokaal, interactief woningdashboard voor Home Assistant.', preview: true });
-console.info(`%c HUISZICHT %c ${CARD_VERSION} `, 'background:#79a9a0;color:#101719;font-weight:bold', 'background:#20272b;color:#fff');
+if(!customElements.get("huiszicht-card"))customElements.define("huiszicht-card",HuiszichtCard);
+if(!customElements.get("huiszicht-card-editor"))customElements.define("huiszicht-card-editor",HuiszichtEditor);
+window.customCards=window.customCards||[];window.customCards.push({type:"huiszicht-card",name:"Huiszicht",description:"Isometrisch 3D-huis met grafische apparateneditor, energie en serverstatus.",preview:true});
+console.info(`Huiszicht ${VERSION} loaded`);
