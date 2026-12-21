@@ -16,13 +16,13 @@ views:
         devices:
           - {name: Woonkamerlamp, entity: light.woonkamer, room: Woonkamer, icon: "💡"}
         energy:
-          power: sensor.garage_p1_meter_vermogen
-          battery: sensor.gecombineerd_batterijvermogen
+          power: sensor.p1_meter_vermogen
+          battery: sensor.batterij
         server:
-          entity: binary_sensor.diensten_omv_server
-          name: OMV-server
-          url: http://10.13.13.3
+          entity: binary_sensor.media_server
+          name: media-server
+          url: http://192.168.0.0
         links:
-          - {name: OMV-beheer, url: "http://10.13.13.3", icon: "🖥️"}
-          - {name: Jellyfin, url: "http://10.13.13.3:8096", icon: "▶️"}
-          - {name: Immich, url: "http://10.13.13.3:2283", icon: "📷"}
+          - {name: Media-beheer, url: "http://192.168.0.0", icon: "🖥️"}
+          - {name: Plex, url: "http://192.168.0.0:8096", icon: "▶️"}
+          - {name: Immich, url: "http://192.168.0.0:2283", icon: "📷"}
