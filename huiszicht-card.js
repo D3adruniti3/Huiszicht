@@ -1,5 +1,4 @@
-
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "https://cdn.jsdelivr.net/npm/lit@3/+esm";
 
 const VERSION = "1.2.0";
 
