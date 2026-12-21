@@ -1,48 +1,628 @@
+
 import { LitElement, html, css } from "lit";
-const VERSION="1.1.0";
-const ROOMS=[{name:"Woonkamer",x:0,y:0,w:1,h:1,color:"#557c9e"},{name:"Keuken",x:1,y:0,w:1,h:1,color:"#668d83"},{name:"Slaapkamer",x:0,y:1,w:1,h:1,color:"#8877a6"},{name:"Badkamer",x:1,y:1,w:1,h:1,color:"#4c8d9b"},{name:"Garage",x:0,y:2,w:2,h:1,color:"#777f8d"}];
-const DEFAULT={title:"Huiszicht",subtitle:"Mijn slimme woning",rooms:ROOMS,devices:[],energy:{},server:{},links:[],show_energy:true,show_server:true};
+
+const VERSION = "1.2.0";
+
+const DEFAULT_CONFIG = {
+  type: "custom:huiszicht-card",
+  title: "Huiszicht",
+  subtitle: "Woningoverzicht",
+  rooms: [
+    { name: "Woonkamer", x: 0, y: 0, w: 1, h: 1, color: "#557c9e" },
+    { name: "Keuken", x: 1, y: 0, w: 1, h: 1, color: "#668d83" },
+    { name: "Slaapkamer", x: 0, y: 1, w: 1, h: 1, color: "#8877a6" },
+    { name: "Badkamer", x: 1, y: 1, w: 1, h: 1, color: "#4c8d9b" },
+    { name: "Garage", x: 0, y: 2, w: 2, h: 1, color: "#777f8d" }
+  ],
+  devices: [],
+  energy: {},
+  server: {},
+  links: []
+};
+
 class HuiszichtCard extends LitElement {
- static properties={hass:{},_config:{state:true}};
- static styles=css`
- :host{display:block;color:var(--primary-text-color)}ha-card{overflow:hidden}.wrap{padding:16px}.head{display:flex;justify-content:space-between;gap:12px}h2{font-size:1.25rem;margin:0}.sub,.muted{color:var(--secondary-text-color);font-size:.82rem;margin-top:4px}.version{font-size:.7rem;color:var(--secondary-text-color);background:var(--secondary-background-color);padding:5px 8px;border-radius:20px;white-space:nowrap}.house{width:100%;max-height:510px;display:block;margin:10px auto}.room{cursor:pointer}.room polygon{stroke:rgba(255,255,255,.55);stroke-width:2}.room text{fill:white;text-anchor:middle;font-size:13px;font-weight:650;pointer-events:none}.marker{cursor:pointer}.marker circle{stroke:white;stroke-width:2}.marker text{fill:white;text-anchor:middle;dominant-baseline:middle;font-size:11px;pointer-events:none}.heading{font-weight:650;font-size:.92rem;margin:15px 0 8px}.devices,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.device,.metric,.server{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:10px}.device{display:flex;align-items:center;gap:9px;cursor:pointer}.glyph{font-size:19px}.dname{font-size:.83rem;font-weight:600}.state,.mlabel{font-size:.72rem;color:var(--secondary-text-color);margin-top:3px}.mvalue{font-size:1.05rem;font-weight:700;margin-top:4px}.server{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.84rem}.led{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--success-color,#43a047);margin-right:7px}.off{background:var(--error-color,#db4437)}.links{display:flex;gap:8px;flex-wrap:wrap}a{color:var(--primary-color);text-decoration:none;border:1px solid var(--divider-color);border-radius:9px;padding:8px 10px;font-size:.82rem}.empty{color:var(--secondary-text-color);font-size:.82rem}`;
- setConfig(c){this._config={...DEFAULT,...c};}
- getCardSize(){return 7}
- state(id){return id&&this.hass?.states?.[id]}
- active(s){return !!s&&!["off","closed","unavailable","unknown","idle"].includes(s.state)}
- value(id){const s=this.state(id);if(!s)return "—";const n=Number(s.state);return Number.isFinite(n)?`${n.toLocaleString(undefined,{maximumFractionDigits:1})}${s.attributes.unit_of_measurement||""}`:s.state}
- service(d){const s=this.state(d.entity);if(!s)return;const domain=d.entity.split(".")[0],on=this.active(s);if(["light","switch","input_boolean","fan","humidifier","siren"].includes(domain))this.hass.callService(domain,on?"turn_off":"turn_on",{entity_id:d.entity});else if(domain==="cover")this.hass.callService(domain,s.state==="open"?"close_cover":"open_cover",{entity_id:d.entity});else if(domain==="lock")this.hass.callService(domain,s.state==="locked"?"unlock":"lock",{entity_id:d.entity});else this.more(d.entity)}
- more(entityId){this.dispatchEvent(new CustomEvent("hass-more-info",{bubbles:true,composed:true,detail:{entityId}}))}
- geo(r,i){const x=150+Number(r.x??i%2)*250,y=95+Number(r.y??Math.floor(i/2))*125,w=195*Number(r.w||1),dx=38,dy=-23,wall=25;return {x,y,w,dx,dy,wall,cx:x+w/2+dx/2,cy:y+wall+40,front:`${x},${y} ${x+w},${y} ${x+w},${y+wall} ${x},${y+wall}`,side:`${x+w},${y} ${x+w+dx},${y+dy} ${x+w+dx},${y+dy+wall} ${x+w},${y+wall}`,floor:`${x},${y} ${x+w},${y} ${x+w+dx},${y+dy} ${x+dx},${y+dy}`}}
- house(){const rooms=this._config.rooms?.length?this._config.rooms:ROOMS;return html`<svg class="house" viewBox="90 35 650 500" role="img" aria-label="Isometrische 3D-woning">${rooms.map((r,i)=>{const g=this.geo(r,i),c=r.color||"#607d91";return html`<g class="room" @click=${()=>{const d=this._config.devices.find(x=>x.room===r.name);if(d)this.more(d.entity)}}><polygon points=${g.side} fill="#354657"/><polygon points=${g.front} fill=${this.shade(c,.68)}/><polygon points=${g.floor} fill=${c}/><text x=${g.cx} y=${g.cy}>${r.name}</text></g>`})}${this._config.devices.map((d,i)=>{const ri=Math.max(0,rooms.findIndex(r=>r.name===d.room)),g=this.geo(rooms[ri]||ROOMS[0],ri),s=this.state(d.entity),x=g.x+25+(i%3)*48,y=g.y+g.wall+19+Math.floor(i/3)*22;return html`<g class="marker" @click=${()=>this.service(d)}><circle cx=${x} cy=${y} r="12" fill=${this.active(s)?"#e2a83b":"#455565"}/><text x=${x} y=${y+1}>${d.icon||"•"}</text></g>`})}</svg>`}
- shade(hex,f){const n=parseInt(String(hex).replace("#",""),16);if(!Number.isFinite(n))return hex;return `rgb(${Math.round((n>>16&255)*f)},${Math.round((n>>8&255)*f)},${Math.round((n&255)*f)})`}
- render(){if(!this.hass||!this._config)return html``;const c=this._config,s=this.state(c.server?.entity),e=c.energy||{};return html`<ha-card><div class="wrap"><div class="head"><div><h2>${c.title}</h2><div class="sub">${c.subtitle||""}</div></div><div class="version">HUISZICHT ${VERSION}</div></div>${this.house()}${c.devices?.length?html`<div class="heading">Apparaten</div><div class="devices">${c.devices.map(d=>{const st=this.state(d.entity);return html`<div class="device" @click=${()=>this.service(d)}><span class="glyph">${d.icon||"⌂"}</span><div><div class="dname">${d.name||d.entity}</div><div class="state">${st?.state||"Niet beschikbaar"}</div></div></div>`})}</div>`:html`<div class="empty">Voeg apparaten toe via de grafische kaarteditor.</div>`}${c.show_energy!==false&&(e.power||e.solar||e.battery)?html`<div class="heading">Energie</div><div class="metrics">${e.power?this.metric("Netvermogen",e.power):""}${e.solar?this.metric("Zonnepanelen",e.solar):""}${e.battery?this.metric("Batterij",e.battery):""}</div>`:""}${c.show_server!==false&&c.server?.entity?html`<div class="heading">Server</div><div class="server"><span><i class=${`led ${this.active(s)?"":"off"}`}></i>${c.server.name||"Server"} · ${s?.state||"onbekend"}</span>${c.server.url?html`<a href=${c.server.url} target="_blank" rel="noopener">Beheer ↗</a>`:""}</div>`:""}${c.links?.length?html`<div class="heading">Snelle links</div><div class="links">${c.links.map(l=>html`<a href=${l.url} target="_blank" rel="noopener">${l.icon||"↗"} ${l.name}</a>`)}</div>`:""}</div></ha-card>`}
- metric(label,id){return html`<div class="metric"><div class="mlabel">${label}</div><div class="mvalue">${this.value(id)}</div></div>`}
- static getConfigElement(){return document.createElement("huiszicht-card-editor")}
- static getStubConfig(){return {...DEFAULT,rooms:ROOMS.map(r=>({...r}))}}
+  static properties = {
+    hass: {},
+    _config: { state: true },
+    _edit: { state: true },
+    _draft: { state: true }
+  };
+
+  constructor() {
+    super();
+    this._config = { ...DEFAULT_CONFIG };
+    this._edit = false;
+    this._draft = null;
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Huiszicht: configuratie ontbreekt");
+
+    this._config = {
+      ...DEFAULT_CONFIG,
+      ...config,
+      rooms: config.rooms || DEFAULT_CONFIG.rooms,
+      devices: config.devices || [],
+      energy: config.energy || {},
+      server: config.server || {},
+      links: config.links || []
+    };
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  _state(entity) {
+    return entity && this.hass?.states?.[entity]
+      ? this.hass.states[entity]
+      : null;
+  }
+
+  _format(entity, suffix = "") {
+    const state = this._state(entity);
+    if (!state) return "—";
+
+    if (["unknown", "unavailable"].includes(state.state)) {
+      return "Niet beschikbaar";
+    }
+
+    return `${state.state}${suffix ? ` ${suffix}` : ""}`;
+  }
+
+  _toggle(device) {
+    const domain = device.entity?.split(".")[0];
+
+    if (!domain || !this.hass) return;
+
+    const toggleDomains = [
+      "light",
+      "switch",
+      "input_boolean",
+      "fan",
+      "humidifier",
+      "siren"
+    ];
+
+    if (toggleDomains.includes(domain)) {
+      this.hass.callService(domain, "toggle", {
+        entity_id: device.entity
+      });
+      return;
+    }
+
+    if (domain === "cover") {
+      const state = this._state(device.entity)?.state;
+
+      this.hass.callService(
+        "cover",
+        state === "open" ? "close_cover" : "open_cover",
+        { entity_id: device.entity }
+      );
+      return;
+    }
+
+    if (domain === "lock") {
+      const state = this._state(device.entity)?.state;
+
+      this.hass.callService(
+        "lock",
+        state === "locked" ? "unlock" : "lock",
+        { entity_id: device.entity }
+      );
+      return;
+    }
+
+    this.dispatchEvent(new CustomEvent("hass-more-info", {
+      bubbles: true,
+      composed: true,
+      detail: { entityId: device.entity }
+    }));
+  }
+
+  _startEdit() {
+    this._draft = JSON.parse(JSON.stringify(this._config));
+    this._edit = true;
+  }
+
+  _update(section, index, key, value) {
+    const next = { ...this._draft };
+
+    if (section === "root") {
+      next[key] = value;
+    } else {
+      next[section] = [...next[section]];
+      next[section][index] = {
+        ...next[section][index],
+        [key]: value
+      };
+    }
+
+    this._draft = next;
+  }
+
+  _add(section, item) {
+    this._draft = {
+      ...this._draft,
+      [section]: [...this._draft[section], item]
+    };
+  }
+
+  _remove(section, index) {
+    this._draft = {
+      ...this._draft,
+      [section]: this._draft[section].filter((_, i) => i !== index)
+    };
+  }
+
+  _field(label, value, callback, type = "text") {
+    return html`
+      <label class="field">
+        <span>${label}</span>
+        <input
+          .type=${type}
+          .value=${value ?? ""}
+          @input=${e => callback(e.target.value)}
+        />
+      </label>
+    `;
+  }
+
+  _save() {
+    this._config = this._draft;
+    this._edit = false;
+    this._draft = null;
+
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      bubbles: true,
+      composed: true,
+      detail: { config: this._config }
+    }));
+  }
+
+  _editor() {
+    const c = this._draft;
+
+    return html`
+      <ha-card>
+        <div class="editor">
+          <h2>Huiszicht configureren</h2>
+
+          ${this._field("Titel", c.title,
+            v => this._update("root", 0, "title", v))}
+
+          ${this._field("Ondertitel", c.subtitle,
+            v => this._update("root", 0, "subtitle", v))}
+
+          <h3>Kamers</h3>
+
+          ${c.rooms.map((room, i) => html`
+            <div class="edit-row">
+              ${this._field("Naam", room.name,
+                v => this._update("rooms", i, "name", v))}
+              ${this._field("X", room.x,
+                v => this._update("rooms", i, "x", Number(v)), "number")}
+              ${this._field("Y", room.y,
+                v => this._update("rooms", i, "y", Number(v)), "number")}
+              ${this._field("Breedte", room.w,
+                v => this._update("rooms", i, "w", Number(v)), "number")}
+              ${this._field("Hoogte", room.h,
+                v => this._update("rooms", i, "h", Number(v)), "number")}
+
+              <button class="danger"
+                @click=${() => this._remove("rooms", i)}>
+                Verwijderen
+              </button>
+            </div>
+          `)}
+
+          <button class="secondary"
+            @click=${() => this._add("rooms", {
+              name: "Nieuwe kamer",
+              x: 0,
+              y: c.rooms.length,
+              w: 1,
+              h: 1,
+              color: "#607d8b"
+            })}>
+            + Kamer toevoegen
+          </button>
+
+          <h3>Apparaten</h3>
+
+          ${c.devices.map((device, i) => html`
+            <div class="edit-row">
+              ${this._field("Naam", device.name,
+                v => this._update("devices", i, "name", v))}
+              ${this._field("Entiteit-ID", device.entity,
+                v => this._update("devices", i, "entity", v))}
+              ${this._field("Kamer", device.room,
+                v => this._update("devices", i, "room", v))}
+              ${this._field("Icoon", device.icon,
+                v => this._update("devices", i, "icon", v))}
+
+              <button class="danger"
+                @click=${() => this._remove("devices", i)}>
+                Verwijderen
+              </button>
+            </div>
+          `)}
+
+          <button class="secondary"
+            @click=${() => this._add("devices", {
+              name: "Nieuw apparaat",
+              entity: "",
+              room: c.rooms[0]?.name || "",
+              icon: "●"
+            })}>
+            + Apparaat toevoegen
+          </button>
+
+          <h3>Energie</h3>
+
+          ${this._field("Netvermogen", c.energy.power,
+            v => this._update("energy", 0, "power", v))}
+          ${this._field("Zonnepanelen", c.energy.solar,
+            v => this._update("energy", 0, "solar", v))}
+          ${this._field("Batterij", c.energy.battery,
+            v => this._update("energy", 0, "battery", v))}
+
+          <h3>Server</h3>
+
+          ${this._field("Status-entiteit", c.server.entity,
+            v => this._update("server", 0, "entity", v))}
+          ${this._field("Naam", c.server.name,
+            v => this._update("server", 0, "name", v))}
+          ${this._field("Beheer-URL", c.server.url,
+            v => this._update("server", 0, "url", v))}
+
+          <h3>Links</h3>
+
+          ${c.links.map((link, i) => html`
+            <div class="edit-row">
+              ${this._field("Naam", link.name,
+                v => this._update("links", i, "name", v))}
+              ${this._field("URL", link.url,
+                v => this._update("links", i, "url", v))}
+              ${this._field("Icoon", link.icon,
+                v => this._update("links", i, "icon", v))}
+
+              <button class="danger"
+                @click=${() => this._remove("links", i)}>
+                Verwijderen
+              </button>
+            </div>
+          `)}
+
+          <button class="secondary"
+            @click=${() => this._add("links", {
+              name: "Nieuwe link",
+              url: "http://",
+              icon: "↗"
+            })}>
+            + Link toevoegen
+          </button>
+
+          <div class="actions">
+            <button class="secondary"
+              @click=${() => {
+                this._edit = false;
+                this._draft = null;
+              }}>
+              Annuleren
+            </button>
+            <button @click=${this._save}>
+              Opslaan
+            </button>
+          </div>
+        </div>
+      </ha-card>
+    `;
+  }
+
+  render() {
+    if (!this.hass) return html``;
+    if (this._edit) return this._editor();
+
+    const c = this._config;
+    const rooms = c.rooms || [];
+
+    const maxX = Math.max(
+      2,
+      ...rooms.map(r => Number(r.x || 0) + Number(r.w || 1))
+    );
+
+    const maxY = Math.max(
+      2,
+      ...rooms.map(r => Number(r.y || 0) + Number(r.h || 1))
+    );
+
+    const server = this._state(c.server?.entity);
+    const online = server &&
+      !["off", "unavailable", "unknown"].includes(server.state);
+
+    return html`
+      <ha-card>
+        <header class="header">
+          <div>
+            <h2>${c.title}</h2>
+            <p>${c.subtitle}</p>
+          </div>
+          <button class="secondary" @click=${this._startEdit}>
+            ⚙ Bewerken
+          </button>
+        </header>
+
+        <main class="body">
+          <h3>Woning</h3>
+
+          <div class="floorplan"
+            style=${`--cols:${maxX};--rows:${maxY}`}>
+            ${rooms.map(room => html`
+              <section class="room"
+                style=${`
+                  grid-column:${Number(room.x) + 1}/span ${Number(room.w) || 1};
+                  grid-row:${Number(room.y) + 1}/span ${Number(room.h) || 1};
+                  --room:${room.color || "#607d8b"};
+                `}>
+                <strong>${room.name}</strong>
+
+                ${c.devices
+                  .filter(device => device.room === room.name)
+                  .map(device => html`
+                    <button class="device"
+                      @click=${() => this._toggle(device)}>
+                      <span>${device.icon || "●"}</span>
+                      <small>${device.name}</small>
+                      <em>${this._state(device.entity)?.state || "—"}</em>
+                    </button>
+                  `)}
+              </section>
+            `)}
+          </div>
+
+          <h3>Energie</h3>
+
+          <div class="metrics">
+            <div class="metric">
+              <span>Netvermogen</span>
+              <strong>${this._format(c.energy?.power, "W")}</strong>
+            </div>
+            <div class="metric">
+              <span>Zonnepanelen</span>
+              <strong>${this._format(c.energy?.solar, "W")}</strong>
+            </div>
+            <div class="metric">
+              <span>Batterij</span>
+              <strong>${this._format(c.energy?.battery, "W")}</strong>
+            </div>
+          </div>
+
+          ${c.server?.entity ? html`
+            <section class="server">
+              <span class="dot ${online ? "online" : "offline"}"></span>
+              <strong>${c.server.name || "Server"}</strong>
+              <small>${server?.state || "Niet beschikbaar"}</small>
+              ${c.server.url ? html`
+                <a href=${c.server.url} target="_blank" rel="noopener">
+                  Beheer openen ↗
+                </a>
+              ` : ""}
+            </section>
+          ` : ""}
+
+          ${c.links?.length ? html`
+            <h3>Snelle links</h3>
+            <div class="links">
+              ${c.links.map(link => html`
+                <a href=${link.url} target="_blank" rel="noopener">
+                  ${link.icon || "↗"} ${link.name}
+                </a>
+              `)}
+            </div>
+          ` : ""}
+
+          <footer>Huiszicht ${VERSION}</footer>
+        </main>
+      </ha-card>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      color: var(--primary-text-color);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 18px;
+    }
+
+    h2 { margin: 0; }
+    h3 { margin: 18px 0 10px; }
+    p { color: var(--secondary-text-color); }
+
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 9px 12px;
+      background: var(--primary-color);
+      color: white;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .secondary {
+      background: var(--secondary-background-color);
+      color: var(--primary-text-color);
+    }
+
+    .body { padding: 0 16px 16px; }
+
+    .floorplan {
+      display: grid;
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+      grid-template-rows: repeat(var(--rows), minmax(120px, auto));
+      gap: 8px;
+      padding: 10px;
+      border-radius: 14px;
+      background: var(--secondary-background-color);
+    }
+
+    .room {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+      padding: 12px;
+      border-radius: 10px;
+      background: color-mix(
+        in srgb,
+        var(--room) 25%,
+        var(--card-background-color)
+      );
+      border: 1px solid var(--room);
+    }
+
+    .device {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+      text-align: left;
+      border: 1px solid var(--divider-color);
+    }
+
+    .device small { flex: 1; }
+    .device em {
+      font-size: .75rem;
+      font-style: normal;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+    }
+
+    .metric {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--secondary-background-color);
+    }
+
+    .metric span, small {
+      color: var(--secondary-text-color);
+      font-size: .8rem;
+    }
+
+    .server {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      padding: 13px;
+      margin-top: 15px;
+      border: 1px solid var(--divider-color);
+      border-radius: 10px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    .online { background: #35a56b; }
+    .offline { background: #d05a5a; }
+
+    .links {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+    }
+
+    .links a {
+      padding: 12px;
+      border-radius: 9px;
+      background: var(--secondary-background-color);
+      color: var(--primary-color);
+      text-decoration: none;
+    }
+
+    footer {
+      text-align: right;
+      color: var(--secondary-text-color);
+      font-size: .7rem;
+      margin-top: 14px;
+    }
+
+    .editor { padding: 18px; }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 7px 0;
+    }
+
+    .field span {
+      font-size: .75rem;
+      color: var(--secondary-text-color);
+    }
+
+    input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 9px;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+      font: inherit;
+    }
+
+    .edit-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      align-items: end;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--divider-color);
+    }
+
+    .danger { background: #a33b3b; }
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    @media (max-width: 600px) {
+      .header { padding: 14px; }
+      .body { padding: 0 12px 14px; }
+      .floorplan {
+        grid-template-rows: repeat(var(--rows), minmax(100px, auto));
+      }
+    }
+  `;
 }
-class HuiszichtEditor extends LitElement{
- static properties={_config:{state:true}};
- static styles=css`:host{display:block}.editor{display:grid;gap:12px}.group{border:1px solid var(--divider-color);border-radius:12px;padding:12px}h3{margin:0 0 10px;font-size:1rem}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}label{display:grid;gap:4px;font-size:.77rem;color:var(--secondary-text-color)}input,select{box-sizing:border-box;width:100%;min-width:0;padding:9px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}.item{padding:9px 0;border-bottom:1px solid var(--divider-color)}button{padding:8px 11px;border:0;border-radius:8px;background:var(--primary-color);color:white;cursor:pointer;margin:5px 5px 0 0}.del{background:var(--error-color)}.hint{font-size:.73rem;color:var(--secondary-text-color);line-height:1.4;margin-top:8px}@media(max-width:420px){.grid{grid-template-columns:1fr}}`;
- setConfig(c){this._config={...DEFAULT,...c,rooms:[...(c.rooms||ROOMS)],devices:[...(c.devices||[])],links:[...(c.links||[])]}}
- emit(){this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._config},bubbles:true,composed:true}))}
- set(k,v){this._config={...this._config,[k]:v};this.emit()}
- nested(g,k,v){this._config={...this._config,[g]:{...(this._config[g]||{}),[k]:v}};this.emit()}
- field(label,val,fn,ph=""){return html`<label>${label}<input .value=${val??""} placeholder=${ph} @input=${e=>fn(e.target.value)}></label>`}
- dev(i,k,v){this.set("devices",this._config.devices.map((d,n)=>n===i?{...d,[k]:v}:d))}
- room(i,k,v){this.set("rooms",this._config.rooms.map((r,n)=>n===i?{...r,[k]:["x","y","w","h"].includes(k)?Number(v):v}:r))}
- link(i,k,v){this.set("links",this._config.links.map((l,n)=>n===i?{...l,[k]:v}:l))}
- render(){if(!this._config)return html``;const c=this._config;return html`<div class="editor">
- <section class="group"><h3>Algemeen</h3><div class="grid">${this.field("Titel",c.title,v=>this.set("title",v))}${this.field("Ondertitel",c.subtitle,v=>this.set("subtitle",v))}</div></section>
- <section class="group"><h3>Ruimtes in het 3D-huis</h3>${c.rooms.map((r,i)=>html`<div class="item"><b>${r.name}</b><button class="del" @click=${()=>this.set("rooms",c.rooms.filter((_,n)=>n!==i))}>Verwijder</button><div class="grid">${this.field("Naam",r.name,v=>this.room(i,"name",v))}${this.field("Kleur",r.color,v=>this.room(i,"color",v),"#557c9e")}${this.field("Kolom",r.x,v=>this.room(i,"x",v))}${this.field("Rij",r.y,v=>this.room(i,"y",v))}${this.field("Breedte",r.w,v=>this.room(i,"w",v))}${this.field("Diepte",r.h,v=>this.room(i,"h",v))}</div></div>`)}<button @click=${()=>this.set("rooms",[...c.rooms,{name:"Nieuwe ruimte",x:c.rooms.length%2,y:Math.floor(c.rooms.length/2),w:1,h:1,color:"#657f91"}])}>+ Ruimte toevoegen</button><div class="hint">Kolom en rij bepalen de positie. Breedte en diepte bepalen de afmetingen in de isometrische weergave.</div></section>
- <section class="group"><h3>Apparaten</h3>${c.devices.map((d,i)=>html`<div class="item"><b>${d.name||"Nieuw apparaat"}</b><button class="del" @click=${()=>this.set("devices",c.devices.filter((_,n)=>n!==i))}>Verwijder</button><div class="grid">${this.field("Naam",d.name,v=>this.dev(i,"name",v))}${this.field("Entity ID",d.entity,v=>this.dev(i,"entity",v),"light.woonkamer")}<label>Ruimte<select .value=${d.room||""} @change=${e=>this.dev(i,"room",e.target.value)}>${c.rooms.map(r=>html`<option value=${r.name}>${r.name}</option>`)}</select></label>${this.field("Icoon",d.icon,v=>this.dev(i,"icon",v),"💡")}</div></div>`)}<button @click=${()=>this.set("devices",[...c.devices,{name:"Nieuw apparaat",entity:"",room:c.rooms[0]?.name||"",icon:"💡"}])}>+ Apparaat toevoegen</button><div class="hint">Vul de entity_id exact in zoals in Home Assistant. Klikbare bediening voor lampen, schakelaars, ventilatoren, covers en sloten. Andere entiteiten openen meer-info.</div></section>
- <section class="group"><h3>Energie</h3><div class="grid">${this.field("Netvermogen",c.energy?.power,v=>this.nested("energy","power",v),"sensor....")}${this.field("Zonnepanelen",c.energy?.solar,v=>this.nested("energy","solar",v),"sensor....")}${this.field("Batterijvermogen",c.energy?.battery,v=>this.nested("energy","battery",v),"sensor....")}</div></section>
- <section class="group"><h3>Server</h3><div class="grid">${this.field("Status-entiteit",c.server?.entity,v=>this.nested("server","entity",v),"binary_sensor....")}${this.field("Naam",c.server?.name,v=>this.nested("server","name",v),"UNISON")}${this.field("Beheer-URL",c.server?.url,v=>this.nested("server","url",v),"http://10.0.0.1")}</div></section>
- <section class="group"><h3>Snelle links</h3>${c.links.map((l,i)=>html`<div class="item"><b>${l.name}</b><button class="del" @click=${()=>this.set("links",c.links.filter((_,n)=>n!==i))}>Verwijder</button><div class="grid">${this.field("Naam",l.name,v=>this.link(i,"name",v))}${this.field("URL",l.url,v=>this.link(i,"url",v))}${this.field("Icoon",l.icon,v=>this.link(i,"icon",v))}</div></div>`)}<button @click=${()=>this.set("links",[...c.links,{name:"Nieuwe link",url:"",icon:"↗"}])}>+ Link toevoegen</button></section>
- <section class="group"><h3>Weergave</h3><label><input type="checkbox" .checked=${c.show_energy!==false} @change=${e=>this.set("show_energy",e.target.checked)}> Energie tonen</label><label><input type="checkbox" .checked=${c.show_server!==false} @change=${e=>this.set("show_server",e.target.checked)}> Server tonen</label></section>
- </div>`}
+
+if (!customElements.get("huiszicht-card")) {
+  customElements.define("huiszicht-card", HuiszichtCard);
 }
-if(!customElements.get("huiszicht-card"))customElements.define("huiszicht-card",HuiszichtCard);
-if(!customElements.get("huiszicht-card-editor"))customElements.define("huiszicht-card-editor",HuiszichtEditor);
-window.customCards=window.customCards||[];window.customCards.push({type:"huiszicht-card",name:"Huiszicht",description:"Isometrisch 3D-huis met grafische apparateneditor, energie en serverstatus.",preview:true});
-console.info(`Huiszicht ${VERSION} loaded`);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "huiszicht-card",
+  name: "Huiszicht",
+  description: "Visueel woningoverzicht voor Home Assistant"
+});
