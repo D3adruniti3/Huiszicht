@@ -1,3 +1,5 @@
+
+title: Huiszicht
 views:
   - title: Huiszicht
     path: huiszicht
@@ -7,22 +9,67 @@ views:
       - type: custom:huiszicht-card
         title: Mijn woning
         subtitle: Energie, comfort en bediening
+
         rooms:
-          - {name: Woonkamer, x: 0, y: 0, w: 1, h: 1, color: "#557c9e"}
-          - {name: Keuken, x: 1, y: 0, w: 1, h: 1, color: "#668d83"}
-          - {name: Slaapkamer, x: 0, y: 1, w: 1, h: 1, color: "#8877a6"}
-          - {name: Badkamer, x: 1, y: 1, w: 1, h: 1, color: "#4c8d9b"}
-          - {name: Garage, x: 0, y: 2, w: 2, h: 1, color: "#777f8d"}
+          - name: Woonkamer
+            x: 0
+            y: 0
+            w: 1
+            h: 1
+            color: "#557c9e"
+
+          - name: Keuken
+            x: 1
+            y: 0
+            w: 1
+            h: 1
+            color: "#668d83"
+
+          - name: Slaapkamer
+            x: 0
+            y: 1
+            w: 1
+            h: 1
+            color: "#8877a6"
+
+          - name: Badkamer
+            x: 1
+            y: 1
+            w: 1
+            h: 1
+            color: "#4c8d9b"
+
+          - name: Garage
+            x: 0
+            y: 2
+            w: 2
+            h: 1
+            color: "#777f8d"
+
         devices:
-          - {name: Woonkamerlamp, entity: light.woonkamer, room: Woonkamer, icon: "💡"}
+          - name: Woonkamerlamp
+            entity: light.woonkamer
+            room: Woonkamer
+            icon: "💡"
+
         energy:
-          power: sensor.p1_meter_vermogen
-          battery: sensor.batterij
+          power: sensor.garage_p1_meter_vermogen
+          battery: sensor.gecombineerd_batterijvermogen
+
         server:
-          entity: binary_sensor.media_server
-          name: media-server
-          url: http://192.168.0.0
+          entity: binary_sensor.diensten_omv_server
+          name: OMV-server
+          url: http://10.13.13.3
+
         links:
-          - {name: Media-beheer, url: "http://192.168.0.0", icon: "🖥️"}
-          - {name: Plex, url: "http://192.168.0.0:8096", icon: "▶️"}
-          - {name: Immich, url: "http://192.168.0.0:2283", icon: "📷"}
+          - name: Media-beheer
+            url: http://10.13.13.3
+            icon: "🖥️"
+
+          - name: Plex
+            url: http://10.13.13.3:8096
+            icon: "▶️"
+
+          - name: Immich
+            url: http://10.13.13.3:2283
+            icon: "📷"
